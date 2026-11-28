@@ -1,3 +1,13 @@
+## [0.69.2] - 2026-11-28
+
+### 🐛 Bug Fixes
+
+- *(deploy/compose)* Reload a gateway only while it is running, the only case compose leaves stale
+
+### ⚙️ Miscellaneous Tasks
+
+- *(changelog)* Update for 0.69.1
+- *(release)* Bump library versions for 0.69.2
 ## [0.69.1] - 2026-11-16
 
 ### 🚀 Features
