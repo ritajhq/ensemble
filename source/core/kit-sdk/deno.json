@@ -1,10 +1,10 @@
 {
   "name": "@ensemble/kit-sdk",
-  "version": "0.69.1",
+  "version": "0.69.2",
   "license": "MIT",
   "exports": "./index.ts",
   "imports": {
-    "@ensemble/core": "jsr:@ensemble/core@^0.69.1",
-    "@ensemble/host": "jsr:@ensemble/host@^0.69.1"
+    "@ensemble/core": "jsr:@ensemble/core@^0.69.2",
+    "@ensemble/host": "jsr:@ensemble/host@^0.69.2"
   }
 }
