@@ -139,25 +139,37 @@ function ingressNetworks(value: unknown): readonly string[] {
  * thing that stays on every interface.
  */
 /**
- * Pushes the rendered Caddyfile into the running gateway through Caddy's
- * admin API (`POST /load`, on the container's own loopback, so it is never
- * exposed). Compose only reads an inline `configs:` entry when it creates a
- * container, and doesn't recreate one when only that content changed: without
- * this, a redeploy that adds a route leaves the gateway serving the old ones.
- * Loading the same config again is a no-op for Caddy, so it is safe on every
- * apply. Retried while a freshly started Caddy brings its admin API up, which
- * compose reports for each try ("service is not running"): only the last
- * failure is worth the developer's attention, so only that one is said.
+ * Ships the rendered Caddyfile into a gateway that is already running, through
+ * Caddy's admin API (`POST /load`, on the container's own loopback, so it is
+ * never exposed). Compose reads an inline `configs:` entry when it creates or
+ * starts a container and leaves one that is already running alone, so a
+ * redeploy that adds a route would leave the gateway serving the old ones
+ * until something restarts it.
+ *
+ * Which is also why there is nothing to wait for: a gateway compose is about
+ * to create or start mounts this very Caddyfile, so the only case that needs
+ * the load is a gateway already up — and one already up has its admin API up
+ * with it. Checking that, and only that, keeps this clear of the apply it runs
+ * alongside, which a watch session starts at the same moment: driving compose
+ * from here instead (an `up` to wait on the container) races that apply and
+ * makes it fail outright on a container-name conflict. The few retries are
+ * immediate, for the instant a container reports running before Caddy has
+ * bound its admin API; a rejection is Caddy's to explain, and busybox `wget`
+ * gives only the status, so the answer points at the logs where it is.
  */
 export function caddyReloadScript(service: string, config: string): string {
-  return `for attempt in 1 2 3 4 5 6 7 8 9 10; do
-  docker compose -f "$ENS_ARTIFACT_PATH" -p "$ENS_DEPLOYMENT_NAME" exec -T ${service} \
-    wget -qO- --header 'Content-Type: text/caddyfile' --post-file=/dev/stdin http://127.0.0.1:2019/load <<'ENS_CADDYFILE' 2>/dev/null && exit 0
+  return `if [ -z "$(docker compose -f "$ENS_ARTIFACT_PATH" -p "$ENS_DEPLOYMENT_NAME" ps -q ${service})" ]; then
+  exit 0
+fi
+for attempt in 1 2 3; do
+  if answer=$(docker compose -f "$ENS_ARTIFACT_PATH" -p "$ENS_DEPLOYMENT_NAME" exec -T ${service} \\
+    wget -qO- --header 'Content-Type: text/caddyfile' --post-file=/dev/stdin http://127.0.0.1:2019/load <<'ENS_CADDYFILE' 2>&1
 ${config.trimEnd()}
 ENS_CADDYFILE
-  sleep 1
+  ); then exit 0; fi
 done
-echo "${service}: Caddy didn't take its Caddyfile; see: docker compose -p $ENS_DEPLOYMENT_NAME logs ${service}" >&2
+echo "${service}: Caddy didn't take its Caddyfile: \${answer}" >&2
+echo "see: docker compose -p $ENS_DEPLOYMENT_NAME logs ${service}" >&2
 exit 1`;
 }
 

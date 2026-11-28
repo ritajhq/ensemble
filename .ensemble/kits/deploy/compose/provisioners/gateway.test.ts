@@ -1,5 +1,6 @@
 import { assertEquals } from "@std/assert";
 import {
+  caddyReloadScript,
   gatewayEntrypoints,
   gatewayProvisioner,
   proxiedEntrypoints,
@@ -82,4 +83,23 @@ Deno.test("gatewayProvisioner: in a development session a gateway nothing fronts
 
 Deno.test("gatewayProvisioner: a gateway on ingress networks publishes nothing, development or not", async () => {
   assertEquals(await gatewayPorts({ networks: ["edge"] }, true), undefined);
+});
+
+Deno.test("caddyReloadScript: reloads only a gateway already running, and leaves compose's own apply alone", () => {
+  const script = caddyReloadScript(
+    "gateway",
+    "http://a.localhost {\n\thandle /* {\n\t\treverse_proxy http://web:80\n\t}\n}",
+  );
+
+  // The one condition: an absent (or stopped) container is compose's to start
+  // with this very Caddyfile, so there is nothing to reload and nothing to
+  // wait for.
+  assertEquals(script.includes("ps -q gateway"), true);
+  assertEquals(script.includes("sleep"), false);
+  // Driving compose from here (an `up`) races the apply this runs beside.
+  assertEquals(script.includes("up -d"), false);
+  assertEquals(
+    script.includes("--post-file=/dev/stdin http://127.0.0.1:2019/load"),
+    true,
+  );
 });
